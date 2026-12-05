@@ -19,6 +19,19 @@ A chat that switched providers (Paseo 0.19+) carries every provider's transcript
 
 Unsupported providers or missing saved conversations block the transfer rather than silently dropping history. Submodules, repositories without a commit, Git subdirectory workspaces, unmerged Git indexes, escaping symlinks, and snapshots above **128 MiB / 20,000 files** are not supported.
 
+## Follow-up's tasks and links
+
+When [Follow-up](https://github.com/tomgrin10/paseo-follow-up) runs on both hosts, a connected transfer brings its state for the workspace along. The preview says what, under **Goes to** or **Stays on**:
+
+| Mode | Carries                                                                                                                       |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Move | Open tasks (timed ones keep their time), linked items and the PRs it follows. On the source, each task then reads "Moved to". |
+| Copy | Linked items only. Tasks and PRs stay with the source, which keeps working them, so nothing is sent twice.                    |
+
+It runs after the destination verifies and before a move archives the source. Each host's Transfer asks its own Follow-up, and agent ids follow the imported conversations.
+
+Without Follow-up nothing changes: with Follow-up on neither host, the preview has no Follow-up row, the run makes no Follow-up call, and Move and Copy work as they always have. With Follow-up only on the source, the preview shows its tasks under **Stays on** with the reason (no Follow-up there, or one to update), and the finished run says so in one line. A Follow-up that doesn't answer in time reads as "Couldn't ask", never as "nothing to carry". A Follow-up step that fails never fails the transfer: the workspace still moves, and the line says what stayed. SSH transfers don't carry Follow-up's state.
+
 ## Verification and recovery
 
 Transfer refuses an occupied destination or an existing native session ID. It verifies file bytes, modes, symlinks, Git HEAD, staged changes, transcript bytes, agent imports, and workspace registration. It never overwrites an existing checkout or edits Paseo's workspace/agent registry files.

@@ -8,6 +8,8 @@ Connected hosts reuse the authenticated per-installation RPC federation adapted 
 
 Use Paseo CLI/API operations to create workspaces, import agents, and archive sources. Agent registry files may be read for persistence handles, but must never be written. Provider credentials and MCP configuration do not transfer. Child CLI calls scrub originating agent scope, daemon password, and Codex thread IDs.
 
+Transfer works the same without other plugins. `server/follow-up.ts` asks this host's Follow-up through `server/plugin-call.ts` (one local daemon connection; answers `ok`, `absent` or `unknown` in Paseo's own words, the plugin kit's `call-plugin` outcomes). With Follow-up on neither host a connected transfer makes no Follow-up call in its run and shows no Follow-up row; a Follow-up step never fails a transfer; "couldn't ask" is never "nothing to carry" (`tests/follow-up.test.ts`).
+
 A transfer must use a new destination. Preserve staged/unstaged changes and verify files, Git HEAD/index, native transcripts, imports, and registration. Archive a source only after verification and a fresh source checksum. Never remove a source yourself. Preserve a registered partial target after failure.
 
 Run `npm run verify`. For provider or import changes, run `npm run test:live` with authenticated provider CLIs; use isolated homes, clean them afterward, and never print credentials. The SSH fixture uses a temporary loopback server and pins its host key. `scripts/ui-preview.tsx` renders the actual component with fixture RPC responses.

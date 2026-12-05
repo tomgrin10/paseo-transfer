@@ -17,6 +17,17 @@ import {
   type StageRecord,
 } from "../shared/progress";
 import { rpcForHost, type HostRpc } from "./federation";
+import {
+  carriedWords,
+  followUpExport,
+  followUpImport,
+  followUpMoved,
+  followUpPreview,
+  PROBE_WORKSPACE,
+  type FollowUpCounts,
+  type FollowUpPreview,
+} from "../shared/follow-up";
+import { classifyFailure, type PluginAnswer } from "../shared/plugin-answer";
 
 export interface ConnectedPlan extends Plan {
   connected: {
@@ -25,6 +36,10 @@ export interface ConnectedPlan extends Plan {
     exportId: string;
     manifest: ExportManifest;
     expires: number;
+    /** What happens to Follow-up's state; `nothing` (no Follow-up, or nothing to carry) is exactly today's transfer. */
+    followUp: FollowUpPreview;
+    sourceLabel: string;
+    targetLabel: string;
   };
 }
 export interface ConnectedRun {
@@ -81,6 +96,104 @@ export function createTransferClient(
       throw error;
     }
   }
+  /** Asks Transfer on a host to ask its Follow-up. A Transfer there too old for it reads as absent; never throws. */
+  async function askFollowUp<T>(
+    call: () => Promise<unknown>,
+  ): Promise<PluginAnswer<T>> {
+    try {
+      return (await call()) as PluginAnswer<T>;
+    } catch (error) {
+      return classifyFailure("transfer", error);
+    }
+  }
+  const followUpOf = (input: {
+    sourceId: string;
+    targetId: string;
+    workspaceId: string;
+    mode: "copy" | "move";
+  }) =>
+    askFollowUp<{ bundle: unknown; counts: FollowUpCounts }>(() =>
+      getRpc(input.sourceId)(followUpExport, {
+        serverId: input.sourceId,
+        workspaceId: input.workspaceId,
+        mode: input.mode,
+      }),
+    );
+  /**
+   * Between verify and archive: carry Follow-up's state when the preview said it would (or couldn't ask then). Its
+   * outcome is one line on the result; it never fails the transfer, and with no Follow-up nothing is called at all.
+   */
+  async function carryFollowUp(
+    plan: ConnectedPlan,
+    manifest: ExportManifest,
+    result: TransferResult,
+  ): Promise<TransferResult["followUp"]> {
+    const preview = plan.connected.followUp;
+    const { sourceId, targetId, sourceLabel, targetLabel } = plan.connected;
+    if (preview.kind === "nothing") return undefined;
+    const stays = (why: string) => ({
+      carried: false,
+      text: `Follow-up's tasks stayed on ${sourceLabel}: ${why}.`,
+    });
+    if (preview.kind === "stays" && preview.why !== "unknown")
+      return stays(
+        preview.why === "target-old"
+          ? `update Follow-up and Transfer on ${targetLabel} to bring them`
+          : `${targetLabel} has no Follow-up`,
+      );
+    const exported = await followUpOf({
+      sourceId,
+      targetId,
+      workspaceId: plan.workspace.workspaceId,
+      mode: plan.mode,
+    });
+    if (exported.status === "absent") return undefined;
+    if (exported.status === "unknown")
+      return stays(
+        `couldn't read them (${exported.message ?? exported.reason})`,
+      );
+    const agentMap: Record<string, string> = {};
+    manifest.sessions.forEach((session, index) => {
+      const to = result.agents[index];
+      if (session.agentId && to) agentMap[session.agentId] = to;
+    });
+    const imported = await askFollowUp<{ tasks: number }>(() =>
+      getRpc(targetId)(followUpImport, {
+        serverId: targetId,
+        workspaceId: result.workspaceId,
+        bundle: exported.value.bundle,
+        agentMap,
+      }),
+    );
+    if (imported.status === "absent")
+      return stays(
+        imported.reason === "no-method"
+          ? `update Follow-up and Transfer on ${targetLabel} to bring them`
+          : `${targetLabel} has no Follow-up`,
+      );
+    if (imported.status === "unknown")
+      return stays(
+        `${targetLabel} didn't take them (${imported.message ?? imported.reason})`,
+      );
+    const words = carriedWords(exported.value.counts, plan.mode);
+    if (plan.mode === "move" && exported.value.counts.tasks) {
+      const moved = await askFollowUp<{ tasks: number }>(() =>
+        getRpc(sourceId)(followUpMoved, {
+          serverId: sourceId,
+          workspaceId: plan.workspace.workspaceId,
+          host: targetLabel,
+        }),
+      );
+      if (moved.status !== "ok")
+        return {
+          carried: true,
+          text: `Follow-up brought ${words}. ${sourceLabel} couldn't mark its copies moved, so check its tasks there.`,
+        };
+    }
+    return words
+      ? { carried: true, text: `Follow-up brought ${words}.` }
+      : undefined;
+  }
   async function release(serverId: string, id: string) {
     try {
       await getRpc(serverId)(releaseData, { serverId, id });
@@ -95,6 +208,8 @@ export function createTransferClient(
       workspaceId: string;
       destination: string;
       mode: "copy" | "move";
+      sourceLabel?: string;
+      targetLabel?: string;
     }): Promise<ConnectedPlan> {
       if (input.sourceId === input.targetId)
         throw new Error("Choose different source and target hosts.");
@@ -107,11 +222,22 @@ export function createTransferClient(
         const manifest = exportSchema.parse(exported.manifest);
         if (manifest.sourceId !== input.sourceId)
           throw new Error("Source host changed. Reopen Transfer.");
-        const checked = await task(input.targetId, {
-          action: "check",
-          destination: input.destination,
-          sessions: manifest.sessions,
-        });
+        // Follow-up's line: the source's counts and whether the target can take them, asked beside the check.
+        const [checked, source, target] = await Promise.all([
+          task(input.targetId, {
+            action: "check",
+            destination: input.destination,
+            sessions: manifest.sessions,
+          }),
+          followUpOf(input),
+          askFollowUp(() =>
+            getRpc(input.targetId)(followUpMoved, {
+              serverId: input.targetId,
+              workspaceId: PROBE_WORKSPACE,
+              host: "probe",
+            }),
+          ),
+        ]);
         await release(input.targetId, checked.id);
         return {
           id: exported.id,
@@ -129,6 +255,9 @@ export function createTransferClient(
             exportId: exported.id,
             manifest,
             expires: Date.now() + 10 * 60_000,
+            followUp: followUpPreview(source, target, input.mode),
+            sourceLabel: input.sourceLabel ?? "the source host",
+            targetLabel: input.targetLabel ?? "the target host",
           },
         };
       } catch (error) {
@@ -219,6 +348,18 @@ export function createTransferClient(
               "Destination did not verify the transfer. Source has been kept open.",
             );
           update(id, { result });
+          if (plan.connected.followUp.kind !== "nothing") {
+            update(id, {
+              message: "Destination verified. Bringing Follow-up's tasks…",
+            });
+            const followUp = await carryFollowUp(plan, manifest, result).catch(
+              (error: unknown) => ({
+                carried: false,
+                text: `Follow-up's tasks stayed on ${plan.connected.sourceLabel}: ${(error as Error).message}.`,
+              }),
+            );
+            if (followUp) update(id, { result: { ...result, followUp } });
+          }
           if (plan.mode === "move") {
             stage(id, "archive");
             update(id, { message: "Destination verified. Archiving source…" });
@@ -228,7 +369,9 @@ export function createTransferClient(
               fingerprint: manifest.fingerprint,
             });
             await release(sourceId, archived.id);
-            update(id, { result: { ...result, sourceArchived: true } });
+            update(id, {
+              result: { ...runs.get(id)!.result!, sourceArchived: true },
+            });
           }
           const now = Date.now();
           update(id, {

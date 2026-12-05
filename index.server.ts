@@ -4,6 +4,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { hostsRpc, listRpc, previewRpc, runRpc, statusRpc } from "./shared/rpc";
 import { displayFeed, displayPreferences } from "./shared/display";
 import { contributeConnected } from "./server/connected";
+import { contributeFollowUp } from "./server/follow-up";
 import {
   hosts,
   list,
@@ -15,6 +16,7 @@ import {
 export default function contribute(server: PluginServerContext) {
   const removeTools = contributeAgentTools(server);
   const releaseConnected = contributeConnected(server);
+  const releaseFollowUp = contributeFollowUp(server);
   const stopDisplayFeed = registerSettingsFeed(
     server,
     displayFeed,
@@ -30,5 +32,6 @@ export default function contribute(server: PluginServerContext) {
     removeTools();
     dispose();
     await releaseConnected();
+    await releaseFollowUp();
   };
 }

@@ -217,6 +217,7 @@ export function recordSessions(record: any): Array<{
   title: string;
   labels: Record<string, string>;
   archived: boolean;
+  agentId?: string;
 }> {
   const title: string = record.title ?? "";
   const labels = record.labels ?? {};
@@ -256,7 +257,15 @@ export function recordSessions(record: any): Array<{
       archived: true,
     })),
     ...(current
-      ? [{ ...current, title, labels, archived: !!record.archivedAt }]
+      ? [
+          {
+            ...current,
+            title,
+            labels,
+            archived: !!record.archivedAt,
+            ...(record.id ? { agentId: String(record.id) } : {}),
+          },
+        ]
       : []),
   ];
 }

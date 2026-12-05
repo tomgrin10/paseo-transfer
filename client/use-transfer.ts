@@ -8,6 +8,7 @@ import { classifyProblem, suggestedDestination } from "../shared/progress";
 import { federation, hostAvailability, rpcForHost } from "./federation";
 import { connectedTransfer, type ConnectedPlan } from "./connected-transfer";
 import { runs, useLatestRun, useRun } from "./runs";
+import type { FollowUpPreview } from "../shared/follow-up";
 
 export type Direction = "push" | "pull";
 export type Transport = "connected" | "ssh";
@@ -17,6 +18,8 @@ export type TransferModel = ReturnType<typeof useTransfer>;
 export interface Receipt {
   conversations: { provider: "claude" | "codex"; title: string }[] | null;
   hasIgnored: boolean | null;
+  /** What happens to Follow-up's tasks and links; absent (SSH, or no Follow-up) adds no row. */
+  followUp?: FollowUpPreview | null;
 }
 
 export function receiptOf(plan: Plan): Receipt {
@@ -28,6 +31,7 @@ export function receiptOf(plan: Plan): Receipt {
       title: session.title,
     })),
     hasIgnored: manifest.hasIgnored,
+    followUp: (plan as ConnectedPlan).connected.followUp,
   };
 }
 
@@ -139,6 +143,8 @@ export function useTransfer({
             workspaceId,
             destination,
             mode,
+            sourceLabel,
+            targetLabel,
           })
         : preview({ source, target, workspaceId, destination, mode }),
     onSuccess: (data) => {

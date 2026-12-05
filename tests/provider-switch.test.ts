@@ -33,6 +33,7 @@ test("a chat that switched providers transfers every provider session, earlier o
       title: "Moth census",
       labels: { team: "night" },
       archived: false,
+      agentId: "agent-1",
     },
   ]);
 });
@@ -55,6 +56,7 @@ test("a chat that never switched transfers its one session as before", () => {
         title: "",
         labels: {},
         archived: true,
+        agentId: "agent-2",
       },
     ],
   );
