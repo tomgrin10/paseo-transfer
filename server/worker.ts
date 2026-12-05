@@ -656,12 +656,14 @@ export async function receive(
     for (const file of snap.files) await writeEntry(target, file);
     for (const file of snap.files) {
       const read = await readEntry(target, file.path);
-      if (
-        read.data !== file.data ||
-        read.link !== file.link ||
-        read.mode !== file.mode
-      )
-        throw new Error(`File verification failed: ${file.path}`);
+      // Symlink permission bits can differ between source and destination OSes.
+      const matches =
+        file.link !== undefined
+          ? read.link === file.link && read.data === "" && file.data === ""
+          : read.link === undefined &&
+            read.data === file.data &&
+            read.mode === file.mode;
+      if (!matches) throw new Error(`File verification failed: ${file.path}`);
     }
     if (
       snap.head &&

@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { promises as fs } from "node:fs";
+import { promises as fs, type PathLike } from "node:fs";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import path from "node:path";
@@ -454,6 +454,88 @@ test("directory workspace copies plain files and skips dependency directories", 
   assert.equal(snap.bundle, null);
   assert.equal(snap.files.length, 1);
   await receive(targetHome, path.join(root, "plain-copy"), snap);
+});
+test("verifies symlink targets and empty data across different modes", async (t) => {
+  const dir = path.join(root, "symlink-mode");
+  await fs.mkdir(dir);
+  await fs.writeFile(path.join(dir, "target.txt"), "hello");
+  await fs.symlink("target.txt", path.join(dir, "link"));
+  const workspace = await cli(
+    sourceHome,
+    "workspace",
+    "create",
+    "--isolation",
+    "local",
+    "--path",
+    dir,
+  );
+  const {
+    fingerprint: ignored,
+    bytes,
+    ...base
+  } = await snapshot(sourceHome, workspace.workspaceId);
+  const link = base.files.find((file) => file.path === "link");
+  assert.ok(link);
+  assert.equal(link.link, "target.txt");
+  link.mode = link.mode === 0o755 ? 0o777 : 0o755;
+  const signedSnapshot = () => ({
+    ...base,
+    bytes,
+    fingerprint: createHash("sha256")
+      .update(JSON.stringify(base))
+      .digest("hex"),
+  });
+  const snap = signedSnapshot();
+
+  const target = path.join(root, "symlink-mode-copy");
+  assert.equal((await receive(targetHome, target, snap)).verified, true);
+  const targetLink = path.join(target, "link");
+  assert.equal(await fs.readlink(targetLink), "target.txt");
+  assert.notEqual((await fs.lstat(targetLink)).mode & 0o777, link.mode);
+
+  link.data = Buffer.from("unexpected data").toString("base64");
+  await assert.rejects(
+    receive(targetHome, path.join(root, "symlink-with-data"), signedSnapshot()),
+    /File verification failed: link$/,
+  );
+  link.data = "";
+
+  const symlink = fs.symlink.bind(fs);
+  t.mock.method(fs, "symlink", (_target: PathLike, destination: PathLike) =>
+    symlink("other.txt", destination),
+  );
+  await assert.rejects(
+    receive(targetHome, path.join(root, "wrong-symlink-target"), snap),
+    /File verification failed: link$/,
+  );
+});
+test("rejects a regular file mode mismatch", async () => {
+  const dir = path.join(root, "regular-mode");
+  await fs.mkdir(dir);
+  const file = path.join(dir, "target.txt");
+  await fs.writeFile(file, "hello");
+  await fs.chmod(file, 0o644);
+  const workspace = await cli(
+    sourceHome,
+    "workspace",
+    "create",
+    "--isolation",
+    "local",
+    "--path",
+    dir,
+  );
+  const snap = await snapshot(sourceHome, workspace.workspaceId);
+  assert.equal(snap.files[0].mode, 0o644);
+
+  const previousUmask = process.umask(0o077);
+  try {
+    await assert.rejects(
+      receive(targetHome, path.join(root, "wrong-regular-mode"), snap),
+      /File verification failed: target\.txt$/,
+    );
+  } finally {
+    process.umask(previousUmask);
+  }
 });
 test("source change invalidates a preview and move never archives it", async () => {
   const w = (await cli(sourceHome, "workspace", "ls")).find(
