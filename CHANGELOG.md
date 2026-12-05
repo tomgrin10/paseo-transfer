@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.1 — 2026-12-05
+
+- Fix symlink verification between macOS and Linux while preserving strict regular-file content and permission checks.
+- Preserve all saved provider sessions when a chat has switched between Claude and Codex.
+- Keep archiving workspaces out of transfer choices.
+- Update local workspace names and folders from Paseo's live state.
+- Apply Display settings changes immediately.
+
 ## 3.0.0 — 2026-11-05
 
 A redesigned Transfer experience. Requires Paseo 0.14.0 or newer; plugin data and settings are preserved.
