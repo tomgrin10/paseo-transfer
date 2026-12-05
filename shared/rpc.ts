@@ -96,3 +96,19 @@ export const statusRpc = defineRpc({
       .nullable(),
   }),
 });
+
+/**
+ * A stopped transfer for Follow-up's Needs you (`server/attention.ts`): `open` hands it over, `open: false` takes it
+ * back once the person has seen it. `taken` is true only when Follow-up answered `ok`; without Follow-up it is false and
+ * the client raises its own toast as before.
+ */
+export const attentionRpc = defineRpc({
+  name: "transfer.attention",
+  input: z.object({
+    runId: z.string().min(1).max(100),
+    open: z.boolean(),
+    workspaceId: z.string().min(1).max(200).optional(),
+    detail: z.string().max(400).optional(),
+  }),
+  output: z.object({ taken: z.boolean() }),
+});

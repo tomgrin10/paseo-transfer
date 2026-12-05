@@ -1,3 +1,4 @@
 # Vendored kit modules must remain byte-for-byte identical.
 client/settings-feed/
 server/settings-feed/
+server/call-plugin/
