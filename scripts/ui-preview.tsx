@@ -86,7 +86,8 @@ await build({
     ),
   },
   nodePaths: [path.join(process.cwd(), "node_modules")],
-  define: { "process.env.NODE_ENV": '"development"' },
+  // React Native Web's Animated reads Node's `global`; the browser has only globalThis.
+  define: { "process.env.NODE_ENV": '"development"', global: "globalThis" },
   logLevel: "warning",
 });
 const html =
