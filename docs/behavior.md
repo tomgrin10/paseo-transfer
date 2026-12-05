@@ -32,6 +32,8 @@ It runs after the destination verifies and before a move archives the source. Ea
 
 Without Follow-up nothing changes: with Follow-up on neither host, the preview has no Follow-up row, the run makes no Follow-up call, and Move and Copy work as they always have. With Follow-up only on the source, the preview shows its tasks under **Stays on** with the reason (no Follow-up there, or one to update), and the finished run says so in one line. A Follow-up that doesn't answer in time reads as "Couldn't ask", never as "nothing to carry". A Follow-up step that fails never fails the transfer: the workspace still moves, and the line says what stayed. SSH transfers don't carry Follow-up's state.
 
+With Follow-up on the host a transfer was started from, a transfer that stops shows in Follow-up's Needs you ("A transfer stopped", with what stopped and why) instead of Transfer's toast. The Transfer button's red cross, the popup and the Transfer screen still show it, and opening it there clears the row. Without Follow-up, or with a version too old for it, or when it doesn't answer in time, the toast shows as before.
+
 ## Verification and recovery
 
 Transfer refuses an occupied destination or an existing native session ID. It verifies file bytes, modes, symlinks, Git HEAD, staged changes, transcript bytes, agent imports, and workspace registration. It never overwrites an existing checkout or edits Paseo's workspace/agent registry files.
