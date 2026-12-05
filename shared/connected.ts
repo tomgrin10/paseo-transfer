@@ -23,6 +23,7 @@ const sessionSchema = z.object({
   labels: z.record(z.string(), z.string()),
   archived: z.boolean(),
   files: z.array(fileSchema),
+  agentId: z.string().optional(),
 });
 export const exportSchema = z.object({
   workspace: workspaceSchema,

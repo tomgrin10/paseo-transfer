@@ -34,7 +34,7 @@ Each step shows its own time: check the source, copy, verify and import on the d
 
 ![Transfer, Preview transfer, Copy workspace, the steps landing one by one with their times, Copied to Build server, then Open on Build server opening the copied workspace with its conversation](docs/media/transfer-flow.gif)
 
-**Copy** keeps the source open. **Move** archives it only after the destination is verified. Keep Paseo open and both hosts connected until it finishes.
+**Copy** keeps the source open. **Move** archives it only after the destination is verified. Keep Paseo open and both hosts connected until it finishes. With [Follow-up](https://github.com/tomgrin10/paseo-follow-up) on both hosts, a move also brings its tasks, linked items and PRs (a copy brings the linked items); without it, nothing changes. See [Follow-up's tasks and links](docs/behavior.md#follow-ups-tasks-and-links).
 
 ### When something stops
 

@@ -33,6 +33,11 @@ if(contract.name==='transfer.upload.start')return {id:'upload'};
 if(contract.name==='transfer.chunk.read')return {data:'Zml4dHVyZQ=='};
 if(contract.name==='transfer.chunk.write')return {next:1};
 if(contract.name==='transfer.release')return {released:true};
+if(contract.name.startsWith('transfer.follow-up.')){const fu=new URLSearchParams(location.search).get('followup'),method=contract.name.slice(19),source=serverId==='fixture';
+// ?followup=carry|stays|old: Follow-up on both hosts, only on this one, or too old on the other; without it, no Follow-up anywhere.
+if(!fu||(!source&&fu==='stays'))return {status:'absent',reason:'not-installed'};if(!source&&fu==='old')return {status:'absent',reason:'no-method'};
+if(method==='export')return {status:'ok',value:{bundle:{version:1},counts:input.mode==='copy'?{tasks:0,timed:0,prs:0,links:2}:{tasks:3,timed:1,prs:1,links:2}}};
+if(method==='import')return {status:'ok',value:{tasks:3,prs:1,links:2,tracked:true}};return {status:'ok',value:{tasks:input.workspaceId==='transfer-probe'?0:3}};}
 throw Error('Unexpected fixture RPC '+contract.name);};}
 federation.register('laptop',fixtureRpc('laptop'));
 federation.register('fixture',fixtureRpc('fixture'));
@@ -81,7 +86,8 @@ await build({
     ),
   },
   nodePaths: [path.join(process.cwd(), "node_modules")],
-  define: { "process.env.NODE_ENV": '"development"' },
+  // React Native Web's Animated reads Node's `global`; the browser has only globalThis.
+  define: { "process.env.NODE_ENV": '"development"', global: "globalThis" },
   logLevel: "warning",
 });
 const html =

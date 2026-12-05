@@ -23,6 +23,7 @@ import { isLight, mono, raised, tabular, tint, withAlpha } from "./theme";
 import type { Theme } from "./theme";
 import type { RunView } from "./runs";
 import type { Receipt, TransferModel } from "./use-transfer";
+import { followUpRow } from "../shared/follow-up";
 
 const PROVIDER = { claude: "Claude", codex: "Codex" } as const;
 
@@ -814,6 +815,17 @@ export function ReceiptCard({
     paddingTop: dense ? 8 : 10,
     paddingBottom: dense ? 6 : 4,
   };
+  const followUp = followUpRow(receipt.followUp, targetLabel);
+  const followUpLine = followUp ? (
+    <ReceiptRow
+      theme={theme}
+      dense={dense}
+      muted={followUp.group === "stays"}
+      icon="ListChecks"
+      title={followUp.title}
+      detail={followUp.detail}
+    />
+  ) : null;
   return (
     <Card theme={theme}>
       <View style={pad}>
@@ -872,6 +884,7 @@ export function ReceiptCard({
             ) : undefined
           }
         />
+        {followUp?.group === "goes" ? followUpLine : null}
       </View>
       <View style={{ height: 1, backgroundColor: c.border, opacity: 0.7 }} />
       <View style={pad}>
@@ -906,6 +919,7 @@ export function ReceiptCard({
           title="Sign-ins, MCP and launch settings"
           detail={dense ? undefined : `${targetLabel} uses its own`}
         />
+        {followUp?.group === "stays" ? followUpLine : null}
         <ReceiptRow
           theme={theme}
           dense={dense}

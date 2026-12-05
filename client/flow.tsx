@@ -666,6 +666,24 @@ export function RunPanel({
             destination={run.result?.cwd ?? run.destination}
             done
           />
+          {run.result?.followUp ? (
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ paddingTop: 2 }}>
+                <Icon
+                  name="ListChecks"
+                  size={13}
+                  color={
+                    run.result.followUp.carried
+                      ? c.foreground
+                      : c.foregroundMuted
+                  }
+                />
+              </View>
+              <Text style={[t.meta, { flex: 1 }]}>
+                {run.result.followUp.text}
+              </Text>
+            </View>
+          ) : null}
           {rail}
           {after}
         </Frame>

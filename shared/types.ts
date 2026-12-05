@@ -31,6 +31,8 @@ export interface Session {
   labels: Record<string, string>;
   archived: boolean;
   files: FileEntry[];
+  /** The source agent this session is the current conversation of, so plugins that know agents (Follow-up) can remap them. */
+  agentId?: string;
 }
 export interface Snapshot {
   version: 1;
@@ -65,6 +67,8 @@ export interface TransferResult {
   agents: string[];
   verified: boolean;
   sourceArchived: boolean;
+  /** Follow-up's outcome in one line, when Follow-up had something to carry (connected transfers only). */
+  followUp?: { carried: boolean; text: string };
 }
 export type WorkerRequest =
   | { action: "info"; home?: string }
