@@ -42,6 +42,8 @@ Preview problems sit next to their fix. A Move blocked by Git-ignored files offe
 
 If a transfer stops, the popup says at which step, and where each copy is: the source is still open, and the destination is either removed or, when it was already registered, kept for recovery at the path shown. The provider's own error and the command output are under **Show details**.
 
+With Follow-up on the host the transfer started from, a stopped transfer shows in its Needs you instead of a toast; the Transfer button and the popup still show it. Without Follow-up the toast shows as before ([details](docs/behavior.md)).
+
 ![Left: a Move refused because the worktree has Git-ignored files, with Use Copy instead as the one action. Right: a copy from Build server that stopped at Verify on Laptop because Laptop couldn't import one of the conversations; Build server's workspace is still open and the partial copy is kept for recovery on Laptop, with Show details for the raw error](docs/media/transfer-recovery.png)
 
 ### The Transfer screen

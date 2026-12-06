@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { PluginButtonIconProps } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { progressGlyph, ringFraction } from "../shared/progress";
+import { attention } from "./attention";
 import { runs, useLatestRun } from "./runs";
 
 const announced = new Set<string>();
@@ -9,7 +10,8 @@ const announced = new Set<string>();
 /**
  * The Transfer header button's icon. Idle it is the plain arrows; while this workspace's transfer
  * runs it becomes a ring that fills as the bytes arrive; afterwards a green check or a red cross
- * until the person has seen how it ended. The ending also raises a toast when no panel shows it.
+ * until the person has seen how it ended. The ending also raises a toast when no panel shows it; a stopped run that
+ * Follow-up took into Needs you raises none (`client/attention.ts`).
  */
 export function TransferIcon(props: PluginButtonIconProps) {
   const run = useLatestRun(`${props.host.id}:${props.workspaceId}`);
@@ -25,11 +27,17 @@ export function TransferIcon(props: PluginButtonIconProps) {
       toast.show(`${verb} ${run.workspaceName} to ${run.targetLabel}`, {
         variant: "success",
       });
-    else
-      toast.show(
-        `${run.mode === "move" ? "Move" : "Copy"} to ${run.targetLabel} stopped. Open Transfer to see why.`,
-        { variant: "error" },
-      );
+    else {
+      const stopped = () =>
+        toast.show(
+          `${run.mode === "move" ? "Move" : "Copy"} to ${run.targetLabel} stopped. Open Transfer to see why.`,
+          { variant: "error" },
+        );
+      // A stopped run goes to Follow-up's Needs you when it's there; only its `ok` drops the toast.
+      void attention.needsToast(run).then((toast) => {
+        if (toast) stopped();
+      });
+    }
   }, [run?.runId, ended]);
   if (run?.state === "running")
     return (

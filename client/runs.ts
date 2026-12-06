@@ -11,6 +11,7 @@ import {
 } from "../shared/progress";
 import { connectedTransfer } from "./connected-transfer";
 import { rpcForHost } from "./federation";
+import { attention } from "./attention";
 
 /** What the app remembers about a transfer it started, for the popup, screen and header icon. */
 export interface TrackedRun {
@@ -212,6 +213,7 @@ function createRunStore() {
     markSeen(runId: string) {
       if (seen.has(runId)) return;
       seen.add(runId);
+      attention.takeBack(runId);
       notify();
     },
     /** Stop restoring this run when its popup reopens; it stays in the session list. */
