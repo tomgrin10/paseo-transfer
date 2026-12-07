@@ -28,6 +28,7 @@ import {
   SessionRuns,
 } from "./flow";
 import { useRuns, type RunView } from "./runs";
+import type { PopupCanvas } from "./canvas";
 import { mono, type Theme } from "./theme";
 import { useTransfer, type TransferModel } from "./use-transfer";
 
@@ -49,9 +50,11 @@ function openParams(run: RunView): PluginOpenScreenInput {
 /** The header button's popup: this workspace, already selected. */
 export function TransferPopover({
   openScreen,
+  canvas,
   ...props
 }: PluginButtonContentProps & {
   openScreen(input: PluginOpenScreenInput): void;
+  canvas: PopupCanvas;
 }) {
   const compact = props.layout.compact;
   const m = useTransfer({
@@ -60,7 +63,7 @@ export function TransferPopover({
     workspaceScoped: true,
   });
   const run = m.run;
-  return (
+  const popup = (
     <FrameTheme
       value={{
         ground: props.theme.colors.surface1,
@@ -73,7 +76,12 @@ export function TransferPopover({
           compact
             ? { paddingBottom: 12, paddingHorizontal: 4 }
             : // One width for every state, so the popup never jumps as it moves on.
-              { width: 384, maxWidth: "100%", paddingVertical: 2 }
+              {
+                width: 384 + 2 * canvas.inset,
+                maxWidth: "100%",
+                paddingVertical: 2 + canvas.inset,
+                paddingHorizontal: canvas.inset,
+              }
         }
       >
         {run ? (
@@ -110,6 +118,8 @@ export function TransferPopover({
       </View>
     </FrameTheme>
   );
+  // The phone sheet scrolls as one; the desktop popup scrolls its own body (`Frame`).
+  return compact ? <canvas.Canvas>{popup}</canvas.Canvas> : popup;
 }
 
 function WorkspaceList({
