@@ -13,14 +13,18 @@ import { contributeWorkspaceButtons } from "./client/workspaces";
 import { contributeDisplay } from "./client/display";
 import { contributeChat } from "./client/chat";
 import { registerHost } from "./client/federation";
+import { popupCanvas } from "./client/canvas";
 export default function contribute(host: PluginClientContext) {
   const visibility = withButtonVisibility(host);
   const client = visibility.client;
   const releaseHost = registerHost(client);
+  // Read on the host's own context: the visibility wrapper may not carry every capability.
+  const canvas = popupCanvas(host);
   // Popups can't navigate; they open the screen, which opens the result on its host.
   const Popover = (props: PluginButtonContentProps) => (
     <TransferPopover
       {...props}
+      canvas={canvas}
       openScreen={(input) => client.openScreen(input)}
     />
   );
