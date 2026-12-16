@@ -211,3 +211,77 @@ test("an owned workspace stream replaces the periodic button refresh and release
     globalThis.clearInterval = originalClear;
   }
 });
+
+test("after the one listing on open, updates and the replayed snapshot send no further workspace listing", async (t) => {
+  const lists: unknown[] = [];
+  let local: (update: unknown) => void = () => {};
+  let observer: any;
+  const added: string[] = [];
+  const removed: string[] = [];
+  const page = {
+    entries: [{ id: "one" }],
+    pageInfo: { hasMore: false, nextCursor: null },
+  };
+  const client = {
+    paseo: {
+      workspaces: {
+        subscribe(fn: (update: unknown) => void) {
+          local = fn;
+          return () => {};
+        },
+        async list(input: any) {
+          lists.push(input);
+          if (!input.subscribe) return page;
+          return {
+            ...page,
+            subscription: {
+              // The SDK replays the snapshot it already returned to each new observer.
+              subscribe(value: any) {
+                observer = value;
+                value.snapshot({ ...page, subscriptionId: "sub-1" });
+                return () => {};
+              },
+              async release() {},
+            },
+          };
+        },
+      },
+    },
+    addHeaderButton(input: { workspaceId: string }) {
+      added.push(input.workspaceId);
+      return {
+        remove() {
+          removed.push(input.workspaceId);
+        },
+      };
+    },
+  } as unknown as PluginClientContext;
+  const dispose = contributeWorkspaceButtons(client, Content);
+  t.after(dispose);
+  await settle();
+  await settle();
+  assert.equal(lists.length, 1, "one listing on open, no relisting");
+  assert.deepEqual(added, ["one"]);
+
+  local({ kind: "upsert", workspace: { id: "two" } });
+  observer.update({
+    type: "workspace_update",
+    payload: { kind: "upsert", workspace: { id: "two" } },
+  });
+  local({ kind: "upsert", workspace: { id: "one" } });
+  observer.update({
+    type: "workspace_update",
+    payload: { kind: "remove", id: "one" },
+  });
+  local({ kind: "remove", id: "one" });
+  await settle();
+  assert.equal(lists.length, 1, "workspace updates apply without a listing");
+  assert.deepEqual(added, ["one", "two"]);
+  assert.deepEqual(removed, ["one"]);
+
+  // A snapshot after a reconnect may have missed events: resync once.
+  observer.snapshot({ ...page, subscriptionId: "sub-2" });
+  await settle();
+  await settle();
+  assert.equal(lists.length, 2);
+});

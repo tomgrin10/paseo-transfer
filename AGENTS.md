@@ -52,4 +52,6 @@ This repository is public, and so is everything built from it: npm packages, rel
 
 - Local source pickers use the host's `useWorkspaces` state when screens provide it, with SDK cache updates for names and directories. Remote sources and older screens keep their RPC path. Header buttons own a workspace observation and poll only if that observation is unavailable. Release observations and local listeners on unload.
 
+- Client bundles never open a full directory listing on mount when host client state can answer: read `useWorkspaces` / `useWorkspace` / `useAgents` / `useAgent` inside the component that shows the data, fetch a missing field lazily for one entity, and open a full listing only while the UI that needs it is shown. Header buttons are the one exception while the plugin SDK gives `contribute()` no host state: they list once on open (`client/workspaces.ts`), skip the snapshot the SDK replays to a new observer, and apply each `workspace_update` (upsert, remove) directly. They list again only after a reconnect snapshot or an update they can't read (`tests/workspaces.test.ts`).
+
 - Display settings use the kit subscription feed, with a one-minute read only while unavailable. Release the feed on unload. Vendored settings-feed modules must match the pinned kit; edit the kit first.
