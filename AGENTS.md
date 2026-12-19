@@ -55,3 +55,12 @@ This repository is public, and so is everything built from it: npm packages, rel
 - Client bundles never open a full directory listing on mount when host client state can answer: read `useWorkspaces` / `useWorkspace` / `useAgents` / `useAgent` inside the component that shows the data, fetch a missing field lazily for one entity, and open a full listing only while the UI that needs it is shown. Header buttons are the one exception while the plugin SDK gives `contribute()` no host state: they list once on open (`client/workspaces.ts`), skip the snapshot the SDK replays to a new observer, and apply each `workspace_update` (upsert, remove) directly. They list again only after a reconnect snapshot or an update they can't read (`tests/workspaces.test.ts`).
 
 - Display settings use the kit subscription feed, with a one-minute read only while unavailable. Release the feed on unload. Vendored settings-feed modules must match the pinned kit; edit the kit first.
+
+## Screenshots
+
+Screenshots live in one place, so nobody has to hunt for them and nothing stray ships in the package.
+
+- **README and listing images** (cover, plugin page media, release-note images): `docs/media/`, shipped in the package.
+- **Every other screenshot** (PR evidence, before/after pairs, review renders): `docs/screenshots/<topic>/`, not in
+  package.json `files`. Never `docs/pr/`, `docs/evidence/`, `.github/pr-media/` or a new folder per feature.
+- Both use synthetic data only (see above).
