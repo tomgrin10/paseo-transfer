@@ -12,6 +12,12 @@ import type {
   Workspace,
   TransferResult,
 } from "../shared/types";
+import {
+  connectAgents,
+  earlierSessions,
+  listAgents,
+  type DaemonAgent,
+} from "./daemon-agents";
 
 const exec = promisify(execFile);
 const MAX_BYTES = 128 * 1024 * 1024;
@@ -94,6 +100,7 @@ function inside(root: string, file: string) {
 async function filesBelow(
   root: string,
   filter: (name: string) => boolean = () => true,
+  limit = MAX_FILES,
 ): Promise<string[]> {
   if (!(await exists(root))) return [];
   const result: string[] = [];
@@ -117,8 +124,8 @@ async function filesBelow(
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) await walk(full);
       else result.push(full);
-      if (result.length > MAX_FILES)
-        throw new Error(`Workspace exceeds ${MAX_FILES} files`);
+      if (result.length > limit)
+        throw new Error(`Workspace exceeds ${limit} files`);
     }
   }
   await walk(root);
@@ -161,36 +168,32 @@ function byteSize(files: FileEntry[]) {
 function fingerprint(snapshot: Omit<Snapshot, "fingerprint" | "bytes">) {
   return createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
 }
+/** The Paseo command as a file, or null when it can't be found on PATH. */
+async function cliPath() {
+  const bin = process.env.PASEO_SYNC_CLI ?? "paseo";
+  if (bin.includes("/")) return path.resolve(bin);
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter))
+    if (dir && (await exists(path.join(dir, bin)))) return path.join(dir, bin);
+  return null;
+}
 async function nativeSessions(
   home: string | undefined,
   workspace: Workspace,
 ): Promise<{ sessions: Session[]; skipped: string[] }> {
+  const { read, saved } = await workspaceAgents(home, workspace);
   const sessions: Session[] = [];
   const skipped: string[] = [];
-  const records = await filesBelow(
-    path.join(paseoHome(home), "agents"),
-    (name) => !name.startsWith("."),
-  );
-  const live: any[] = await cli(home, "ls", "-a");
-  const status = new Map(live.map((a) => [a.id, a.status]));
   const seen = new Set<string>();
-  for (const file of records.filter((f) => f.endsWith(".json"))) {
-    const record = JSON.parse(await fs.readFile(file, "utf8"));
-    if (record.workspaceId !== workspace.workspaceId) continue;
-    if (["running", "initializing"].includes(status.get(record.id) ?? ""))
-      throw new Error(
-        "Stop the workspace’s running agents before transferring it.",
-      );
-    const handles = recordSessions(record);
+  for (const { agent, handles } of read) {
     if (!handles.length) {
-      skipped.push(`${record.title ?? record.id}: no saved provider session`);
+      skipped.push(`${agent.title ?? agent.id}: no saved provider session`);
       continue;
     }
     for (const handle of handles) {
       const { provider, id } = handle;
       if (provider !== "claude" && provider !== "codex") {
         skipped.push(
-          `${record.title ?? record.id}: ${provider} sessions are not supported`,
+          `${agent.title ?? agent.id}: ${provider} sessions are not supported`,
         );
         continue;
       }
@@ -206,7 +209,129 @@ async function nativeSessions(
       });
     }
   }
+  // No agents at all is only believable when nothing was saved for this folder either.
+  if (!read.length && saved.length)
+    throw new Error(
+      `Paseo lists no conversations for this workspace, but its folder has ${saved.length} saved by Claude or Codex (first: ${saved[0].provider} ${saved[0].id}). Nothing was transferred and the source is unchanged. Import the ones to keep with "paseo import <id> --provider <provider>", or move those transcripts away, then preview again.`,
+    );
   return { sessions, skipped };
+}
+/** The workspace's agents with their provider sessions, and the transcripts in its folder that no agent owns. */
+async function workspaceAgents(home: string | undefined, workspace: Workspace) {
+  const paseoVersion = await version();
+  const status = await cli(home, "status");
+  const listed: any = await cli(home, "ls", "-a");
+  if (!Array.isArray(listed))
+    throw new Error("Paseo did not return its list of agents.");
+  const client = await connectAgents(
+    paseoHome(home),
+    await cliPath(),
+    status,
+    paseoVersion,
+  );
+  try {
+    const all = await listAgents(client);
+    const known = new Set(all.map((a) => a.id));
+    const hidden = listed.filter((a) => !known.has(a.id));
+    if (hidden.length)
+      throw new Error(
+        `Paseo lists ${hidden.length} agents that Transfer can't read (first: ${hidden[0].id}). Nothing was transferred. Preview again; if this stays, Transfer needs an update for this Paseo version.`,
+      );
+    // A fixed order keeps the preview's fingerprint stable.
+    const here = all
+      .filter((a) => a.workspaceId === workspace.workspaceId)
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (here.some((a) => ["running", "initializing"].includes(a.status)))
+      throw new Error(
+        "Stop the workspace’s running agents before transferring it.",
+      );
+    const folders = new Set([workspace.cwd, ...here.map((a) => a.cwd)]);
+    // An agent without a workspace owns nothing: its conversation would otherwise vanish unnoticed.
+    const owned = new Set(
+      all.filter((a) => a.workspaceId).map((a) => a.persistence?.sessionId),
+    );
+    const saved = (await savedTranscripts(folders)).filter(
+      (t) => !owned.has(t.id),
+    );
+    // Paseo 0.19+ keeps one chat across a provider switch, and lists only its current session. The earlier
+    // ones are in the chat's rows, but reading those can make Paseo resume a dormant agent. A switch always
+    // changes provider, so only read a chat when the other provider saved something here that no agent owns.
+    const [major, minor] = String(status.daemonVersion ?? paseoVersion)
+      .split(".")
+      .map(Number);
+    const sessionsOf = async (agent: DaemonAgent) =>
+      recordSessions({
+        ...agent,
+        previousSessions:
+          (major > 0 || minor >= 19) &&
+          agent.persistence &&
+          saved.some((t) => t.provider !== agent.persistence!.provider)
+            ? await earlierSessions(client, agent.id)
+            : [],
+      });
+    const read = [];
+    for (const agent of here)
+      read.push({ agent, handles: await sessionsOf(agent) });
+    if (here.length || !saved.length) return { read, saved };
+    // The other workspaces on this folder may own what is left, as earlier parts of their chats.
+    const earlier = new Set<string>();
+    for (const agent of all)
+      if (agent.workspaceId && folders.has(agent.cwd))
+        for (const handle of await sessionsOf(agent)) earlier.add(handle.id);
+    return { read, saved: saved.filter((t) => !earlier.has(t.id)) };
+  } finally {
+    await client.close().catch(() => undefined);
+  }
+}
+interface Transcript {
+  provider: "claude" | "codex";
+  id: string;
+}
+/** Conversations Claude and Codex saved for these folders, whether or not Paseo knows them. */
+async function savedTranscripts(folders: Set<string>) {
+  const found: Transcript[] = [];
+  const cwds = new Set(folders);
+  for (const folder of folders)
+    cwds.add(await fs.realpath(folder).catch(() => folder));
+  for (const cwd of cwds) {
+    const dir = path.join(claudeHome(), "projects", claudeProjectDir(cwd));
+    if (!(await exists(dir))) continue;
+    for (const name of await fs.readdir(dir)) {
+      const id = path.basename(name, ".jsonl");
+      if (name.endsWith(".jsonl") && UUID.test(id))
+        found.push({ provider: "claude", id });
+    }
+  }
+  for (const dir of ["sessions", "archived_sessions"])
+    for (const file of await filesBelow(
+      path.join(codexHome(), dir),
+      undefined,
+      Infinity,
+    )) {
+      const id = path.basename(file, ".jsonl").slice(-36);
+      if (!file.endsWith(".jsonl") || !UUID.test(id)) continue;
+      const cwd = await codexCwd(file);
+      if (cwd !== null && cwds.has(cwd)) found.push({ provider: "codex", id });
+    }
+  return found;
+}
+/** The folder in a Codex rollout's first line, which can go on for long after it. */
+async function codexCwd(file: string) {
+  const handle = await fs.open(file, "r");
+  try {
+    const { buffer, bytesRead } = await handle.read(
+      Buffer.alloc(8192),
+      0,
+      8192,
+      0,
+    );
+    const match = /"cwd":\s*("(?:[^"\\]|\\.)*")/.exec(
+      buffer.toString("utf8", 0, bytesRead).split("\n")[0],
+    );
+    return match ? (JSON.parse(match[1]) as string) : null;
+  } finally {
+    await handle.close();
+  }
 }
 /** A Paseo 0.19+ chat keeps one record across provider switches: `persistence` is the current
  * provider session and `previousSessions` lists the earlier ones. Each transfers; earlier ones

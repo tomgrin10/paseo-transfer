@@ -17,7 +17,7 @@ Git-ignored files such as `.env`, dependencies, provider credentials, daemon cre
 
 A chat that switched providers (Paseo 0.19+) carries every provider's transcript. Paseo imports one provider session per chat, so the destination shows the chat from its current provider, opening with Paseo's summary of the earlier turns, plus each earlier provider's part as an archived chat titled "(earlier Claude part)" or "(earlier Codex part)".
 
-Unsupported providers or missing saved conversations block the transfer rather than silently dropping history. Submodules, repositories without a commit, Git subdirectory workspaces, unmerged Git indexes, escaping symlinks, and snapshots above **128 MiB / 20,000 files** are not supported.
+Unsupported providers or missing saved conversations block the transfer rather than silently dropping history. So does a workspace for which Paseo lists no conversations while Claude or Codex saved some for its folder: import those with `paseo import`, or move the transcripts away, and preview again. Submodules, repositories without a commit, Git subdirectory workspaces, unmerged Git indexes, escaping symlinks, and snapshots above **128 MiB / 20,000 files** are not supported.
 
 ## Follow-up's tasks and links
 
@@ -52,7 +52,7 @@ A failure names the step it stopped at and where each copy is. A destination tha
 
 ## SSH
 
-**Use SSH** retains the single-plugin workflow with normal host-key verification. Git bundles travel over that connection, so the receiving host does not need reverse SSH access. SSH previews retain only metadata and a checksum.
+**Use SSH** retains the single-plugin workflow with normal host-key verification. Git bundles travel over that connection, so the receiving host does not need reverse SSH access. SSH previews retain only metadata and a checksum. The source host needs the Paseo CLI installed with npm: the command bundled in the desktop app can't be used to read conversations over SSH, and Transfer refuses instead of leaving them out. Connect such a host in Paseo instead.
 
 ## Protected folders
 

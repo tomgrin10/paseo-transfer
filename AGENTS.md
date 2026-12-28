@@ -6,7 +6,7 @@ Connected hosts reuse the authenticated per-installation RPC federation adapted 
 
 `server/worker.ts` runs both locally and over SSH. `scripts/build.mjs` generates the committed `shared/worker-source.ts`. Run `npm run prepare` after any worker change and include the generated file in the commit. This keeps Git installs independent of npm preparation.
 
-Use Paseo CLI/API operations to create workspaces, import agents, and archive sources. Agent registry files may be read for persistence handles, but must never be written. Provider credentials and MCP configuration do not transfer. Child CLI calls scrub originating agent scope, daemon password, and Codex thread IDs.
+Use Paseo CLI/API operations to create workspaces, import agents, and archive sources. Never read or write Paseo's own agent or workspace records: Paseo 0.23 keeps them in a database. `server/daemon-agents.ts` asks the daemon with the client shipped in the host's Paseo CLI. Finding no agents, or fewer than `paseo ls -a` lists, is an error wherever conversations could be lost. Provider credentials and MCP configuration do not transfer. Child CLI calls scrub originating agent scope, daemon password, and Codex thread IDs.
 
 Transfer works the same without other plugins. `server/follow-up.ts` asks this host's Follow-up through `server/plugin-call.ts` (one local daemon connection; answers `ok`, `absent` or `unknown` in Paseo's own words, the plugin kit's `call-plugin` outcomes). With Follow-up on neither host a connected transfer makes no Follow-up call in its run and shows no Follow-up row; a Follow-up step never fails a transfer; "couldn't ask" is never "nothing to carry" (`tests/follow-up.test.ts`).
 
